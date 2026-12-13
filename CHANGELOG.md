@@ -1,5 +1,15 @@
 # Changelog
 
+## UI Polish, Today-first Home & Showcase README — 2026-12-13
+
+### Changed
+- **Visual design polish (`Theme.swift`):** Tactile subtle lighting gradient on lottery number balls, continuous 20 pt rounded cards with crisp hairline borders, shared `GroupedCard` container, and reusable `StatusPill` badges.
+- **Today-first Home (`GuideViews.swift`):** PHT date header with game count, gradient **Next draw today** hero card with live countdown, grouped **Today's draws** list with status pills and compact jackpots, and compact **Today's / Latest results**.
+- **Draws & Results (`GuideViews.swift`):** Grouped **Drawing today** / **Other days** schedule rows with countdown pills, metadata pill layout (`ViewThatFits`) on result cards, inline `History` + game picker header, and grouped history rows.
+- **Lucky Pick, Saved & Tickets (`PickViews.swift`, `TicketViews.swift`):** Cleaner Lucky Pick card with format pill and Draw Simulator entry card, haptic feedback on simulated draws, consistent `StatusPill` badges, descriptive ticket-entry rows, and higher-contrast camera scan controls.
+- **Showcase README (`README.md`):** Rewritten to reflect the current SwiftUI / Supabase / on-device OCR architecture, supported PCSO games, app structure, and xtool workflow.
+- **Build script (`scripts/xbuild.sh`):** Uses `xtool dev build` for fast, clean compile-only runs.
+
 ## Tickets, matching and result alerts — 2026-11-15
 
 ### Added

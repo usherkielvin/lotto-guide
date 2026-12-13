@@ -53,14 +53,31 @@ struct AddTicketView: View {
             List {
                 Section {
                     if DataScannerViewController.isSupported {
-                        Button { showCamera = true } label: { Label("Scan with camera", systemImage: "camera.viewfinder") }
+                        Button { showCamera = true } label: {
+                            TicketOptionRow(
+                                title: "Scan with camera",
+                                subtitle: "Live viewfinder with on-device text highlight",
+                                systemImage: "camera.viewfinder"
+                            )
+                        }
+                        .tint(.primary)
                     }
                     PhotosPicker(selection: $photo, matching: .images) {
-                        Label("Choose a photo or screenshot", systemImage: "photo")
+                        TicketOptionRow(
+                            title: "Choose a photo or screenshot",
+                            subtitle: "Read printed numbers from your library",
+                            systemImage: "photo"
+                        )
                     }
+                    .tint(.primary)
                     Button { draft = .blank(schedule: model.schedule) } label: {
-                        Label("Type it in", systemImage: "keyboard")
+                        TicketOptionRow(
+                            title: "Type it in",
+                            subtitle: "Enter the game, draw date, and numbers manually",
+                            systemImage: "keyboard"
+                        )
                     }
+                    .tint(.primary)
                 } footer: {
                     Text("The ticket is read on this phone. The picture is not saved or uploaded. You check every number before saving. This does not validate a real ticket.")
                 }
@@ -262,7 +279,10 @@ struct CameraScanView: View {
                         .background(.regularMaterial, in: Capsule())
                     HStack {
                         Button("Cancel") { dismiss() }
-                            .buttonStyle(.bordered)
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(.regularMaterial, in: Capsule())
                         Spacer()
                         Button {
                             Task {
@@ -273,7 +293,10 @@ struct CameraScanView: View {
                                 }
                             }
                         } label: {
-                            Image(systemName: "circle.inset.filled").font(.system(size: 64))
+                            Image(systemName: "circle.inset.filled")
+                                .font(.system(size: 64))
+                                .foregroundStyle(.white)
+                                .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
                         }
                         .accessibilityLabel("Capture ticket")
                         Spacer()
@@ -282,6 +305,26 @@ struct CameraScanView: View {
                 }
                 .padding()
             }
+    }
+}
+
+private struct TicketOptionRow: View {
+    let title: String
+    let subtitle: String
+    let systemImage: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: systemImage)
+                .font(.title3)
+                .foregroundStyle(Brand.accent)
+                .frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body.weight(.medium))
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 2)
     }
 }
 

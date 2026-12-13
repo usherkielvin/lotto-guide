@@ -23,33 +23,85 @@ struct LuckyPickView: View {
             Screen(title: "Lucky Pick") {
                 Text("Random numbers for fun. Every combination is equally likely.")
                     .font(.subheadline).foregroundStyle(.secondary)
-                GamePicker(game: $game)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(game.name).font(.headline)
+                HStack {
+                    GamePicker(game: $game)
+                    Spacer()
+                    StatusPill(
+                        text: "\(game.count) numbers · \(game.min)–\(game.max)",
+                        foreground: .secondary,
+                        background: Color(.tertiarySystemFill)
+                    )
+                }
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Text(game.name).font(.headline)
+                        Spacer()
+                        Text(DrawSchedule.daysLabel(game.days))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     BallRow(numbers: pick, style: .pick, size: 44)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .card()
                 // Side by side when they fit, stacked at large text sizes.
                 ViewThatFits(in: .horizontal) {
-                    HStack { pickButtons }
-                    VStack(alignment: .leading) { pickButtons }
+                    HStack(spacing: 12) { pickButtons }
+                    VStack(alignment: .leading, spacing: 10) { pickButtons }
                 }
                 if saved { NoticeView(text: "Saved to this phone.", tone: .success) }
-                NavigationLink("Open the draw simulator") { SimulatorView() }
+                NavigationLink {
+                    SimulatorView()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "die.face.5.fill")
+                            .font(.title3)
+                            .foregroundStyle(Brand.accent)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Draw Simulator")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text("Test random tickets against simulated draws")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .card()
+                }
+                .buttonStyle(.plain)
                 DisclaimerFooter()
             }
+            .sensoryFeedback(.impact(weight: .light), trigger: pick)
+            .sensoryFeedback(.success, trigger: saved)
             .onChange(of: game) { _, new in pick = new.luckyPick(); saved = false }
         }
     }
 
     @ViewBuilder private var pickButtons: some View {
-        Button("Generate again") { pick = game.luckyPick(); saved = false }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-        Button("Save") { model.savePick(game: game, numbers: pick); saved = true }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .disabled(saved)
+        Button {
+            pick = game.luckyPick()
+            saved = false
+        } label: {
+            Label("Generate again", systemImage: "sparkles")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+
+        Button {
+            model.savePick(game: game, numbers: pick)
+            saved = true
+        } label: {
+            Label(saved ? "Saved" : "Save", systemImage: saved ? "checkmark" : "bookmark")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .disabled(saved)
     }
 }
 
@@ -133,8 +185,7 @@ struct SavedPickRow: View {
                     BallRow(numbers: draw.numbers, size: 22)
                 }
                 if draw.isPreliminary {
-                    Label("Preliminary result: not yet confirmed", systemImage: "clock.badge.exclamationmark")
-                        .font(.caption).foregroundStyle(.orange)
+                    StatusPill(text: "Preliminary", foreground: .orange, background: Color.orange.opacity(0.14))
                 }
             case .upcoming(let when):
                 BallRow(numbers: pick.numbers, style: .pick, size: 32)
@@ -176,17 +227,29 @@ struct SimulatorView: View {
             Section("History") {
                 if model.simRuns.isEmpty { Text("No simulated draws yet.").foregroundStyle(.secondary) }
                 ForEach(model.simRuns) { run in
+                    let runGame = Game.named(run.game)
+                    let matched = runGame?.matchedIndices(pick: run.ticket, result: run.draw) ?? []
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("\(Game.named(run.game)?.name ?? run.game) · \(run.matches) matching")
-                            .font(.subheadline.bold())
+                        HStack {
+                            Text(runGame?.name ?? run.game)
+                                .font(.subheadline.bold())
+                            Spacer()
+                            StatusPill(
+                                text: "\(run.matches) matching",
+                                foreground: run.matches > 0 ? Brand.win : .secondary,
+                                background: run.matches > 0 ? Brand.win.opacity(0.12) : Color(.tertiarySystemFill)
+                            )
+                        }
                         Text("Ticket").font(.caption).foregroundStyle(.secondary)
-                        BallRow(numbers: run.ticket, style: .pick, size: 30)
+                        BallRow(numbers: run.ticket, style: .pick, size: 30, matched: matched)
                         Text("Simulated draw").font(.caption).foregroundStyle(.secondary)
                         BallRow(numbers: run.draw, style: .official, size: 30)
                     }
+                    .padding(.vertical, 4)
                 }
             }
         }
         .navigationTitle("Draw Simulator")
+        .sensoryFeedback(.impact(weight: .light), trigger: model.simRuns.count)
     }
 }

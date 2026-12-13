@@ -52,24 +52,48 @@ struct DrawResultCard: View {
     let draw: Draw
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(draw.name).font(.headline)
-            Text("\(draw.drawDate) \(draw.timeLabel) PHT").font(.subheadline).foregroundStyle(.secondary)
-            BallRow(numbers: draw.numbers)
-            if draw.isPreliminary {
-                Label("Preliminary: not yet confirmed by PCSO", systemImage: "clock.badge.exclamationmark")
-                    .font(.caption).foregroundStyle(.orange)
-            } else {
-                Text("Published by third-party feed; not independently verified")
-                    .font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(draw.name).font(.headline)
+                Spacer(minLength: 8)
+                Text("\(draw.drawDate) · \(draw.timeLabel)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            if let jackpot = draw.jackpotPesos {
-                Text("Jackpot \(PesoText.whole(jackpot))" + (draw.winners.map { "  ·  Winners \($0)" } ?? ""))
-                    .font(.subheadline)
+            BallRow(numbers: draw.numbers)
+            if draw.jackpotPesos != nil || draw.winners != nil || draw.isPreliminary {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { metadataPills }
+                    VStack(alignment: .leading, spacing: 6) { metadataPills }
+                }
             }
         }
         .card()
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var metadataPills: some View {
+        if let jackpot = draw.jackpotPesos {
+            StatusPill(
+                text: PesoText.whole(jackpot),
+                foreground: .primary,
+                background: Color(.tertiarySystemFill)
+            )
+        }
+        if let winners = draw.winners {
+            StatusPill(
+                text: winners == 1 ? "1 winner" : "\(winners) winners",
+                foreground: winners > 0 ? Brand.win : .secondary,
+                background: winners > 0 ? Brand.win.opacity(0.12) : Color(.tertiarySystemFill)
+            )
+        }
+        if draw.isPreliminary {
+            StatusPill(
+                text: "Preliminary",
+                foreground: .orange,
+                background: Color.orange.opacity(0.14)
+            )
+        }
     }
 }
 
@@ -83,29 +107,6 @@ struct StaleBanner: View {
                 Button("Try again") { Task { await model.refresh() } }
                     .disabled(model.loading)
             }
-        }
-    }
-}
-
-struct CountdownCard: View {
-    @Environment(AppModel.self) private var model
-    let game: Game
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            VStack(alignment: .leading, spacing: 4) {
-                Text(game.name).font(.headline)
-                if let next = model.schedule.nextDraw(for: game, after: context.date) {
-                    Text(next.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()
-                        .locale(Locale(identifier: "en_PH"))) + " PHT")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                    Text("in " + CountdownText.format(next.timeIntervalSince(context.date)))
-                        .font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(Brand.accent)
-                }
-            }
-            .card()
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.updatesFrequently)
         }
     }
 }
@@ -140,7 +141,7 @@ struct HomeView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("Today's draws")
                                 .font(.title3.bold())
-                            VStack(spacing: 0) {
+                            GroupedCard {
                                 ForEach(Array(todayGames.enumerated()), id: \.element.code) { index, game in
                                     TodayDrawRow(
                                         game: game,
@@ -152,8 +153,6 @@ struct HomeView: View {
                                     }
                                 }
                             }
-                            .background(Color(.secondarySystemGroupedBackground),
-                                        in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                         }
 
                         VStack(alignment: .leading, spacing: 10) {
@@ -161,7 +160,7 @@ struct HomeView: View {
                                 .font(.title3.bold())
                             LatestState()
                             if !shownResults.isEmpty {
-                                VStack(spacing: 0) {
+                                GroupedCard {
                                     ForEach(Array(shownResults.enumerated()), id: \.element.id) { index, draw in
                                         CompactResultRow(draw: draw)
                                         if index < shownResults.count - 1 {
@@ -169,8 +168,6 @@ struct HomeView: View {
                                         }
                                     }
                                 }
-                                .background(Color(.secondarySystemGroupedBackground),
-                                            in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                             }
                         }
                     }
@@ -224,6 +221,10 @@ private struct NextDrawHeroCard: View {
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Brand.heroGradient, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(.white.opacity(0.14), lineWidth: 0.5)
+                )
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.updatesFrequently)
             } else {
@@ -276,20 +277,9 @@ private struct TodayDrawRow: View {
             }
             Spacer(minLength: 8)
             if let nextToday {
-                Text(Self.shortHour(nextToday))
-                    .font(.caption.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(Brand.accent)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Brand.accent.opacity(0.12), in: Capsule())
+                StatusPill(text: Self.shortHour(nextToday))
             } else {
-                Text("Done")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color(.tertiarySystemFill), in: Capsule())
+                StatusPill(text: "Done", foreground: .secondary, background: Color(.tertiarySystemFill))
             }
         }
         .padding(.horizontal, 16)
@@ -333,21 +323,81 @@ private struct CompactResultRow: View {
 }
 
 struct DrawsView: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
         NavigationStack {
             Screen(title: "Draws") {
-                Text("Normal schedule, Philippine Time. Holidays or advisories can change draws.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                ForEach(Game.all) { game in
-                    VStack(alignment: .leading, spacing: 6) {
-                        CountdownCard(game: game)
-                        Text("\(DrawSchedule.daysLabel(game.days)) at \(DrawSchedule.hoursLabel(game.hours))")
-                            .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
+                Text("Normal schedule in Philippine Time. Holidays or advisories can change draws.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    let now = context.date
+                    let todayCodes = Set(model.schedule.games(on: now).map(\.code))
+                    let todayGames = Game.all.filter { todayCodes.contains($0.code) }
+                    let otherGames = Game.all.filter { !todayCodes.contains($0.code) }
+
+                    VStack(alignment: .leading, spacing: 18) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Drawing today").font(.title3.bold())
+                            GroupedCard {
+                                ForEach(Array(todayGames.enumerated()), id: \.element.code) { index, game in
+                                    ScheduleRow(game: game, now: now, isToday: true)
+                                    if index < todayGames.count - 1 {
+                                        Divider().padding(.leading, 16)
+                                    }
+                                }
+                            }
+                        }
+
+                        if !otherGames.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("Other days").font(.title3.bold())
+                                GroupedCard {
+                                    ForEach(Array(otherGames.enumerated()), id: \.element.code) { index, game in
+                                        ScheduleRow(game: game, now: now, isToday: false)
+                                        if index < otherGames.count - 1 {
+                                            Divider().padding(.leading, 16)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 DisclaimerFooter()
             }
         }
+    }
+}
+
+private struct ScheduleRow: View {
+    @Environment(AppModel.self) private var model
+    let game: Game
+    let now: Date
+    let isToday: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(game.name).font(.body.weight(.semibold))
+                Text("\(DrawSchedule.daysLabel(game.days)) · \(DrawSchedule.hoursLabel(game.hours))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            if let next = model.schedule.nextDraw(for: game, after: now) {
+                StatusPill(
+                    text: CountdownText.format(next.timeIntervalSince(now)),
+                    foreground: isToday ? Brand.accent : .secondary,
+                    background: isToday ? Brand.accent.opacity(0.12) : Color(.tertiarySystemFill)
+                )
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -370,11 +420,12 @@ struct ResultsView: View {
                 }
                 ForEach(model.latest) { DrawResultCard(draw: $0) }
 
-                Text("History").font(.title3.bold()).padding(.top, 8)
-                Picker("Game", selection: $game) {
-                    ForEach(Game.all) { Text($0.name).tag($0) }
+                HStack(alignment: .firstTextBaseline) {
+                    Text("History").font(.title3.bold())
+                    Spacer()
+                    GamePicker(game: $game)
                 }
-                .pickerStyle(.menu)
+                .padding(.top, 8)
                 if let historyError {
                     NoticeView(text: historyError)
                     Button("Try again") { Task { await loadHistory() } }
@@ -383,13 +434,28 @@ struct ResultsView: View {
                 } else if history.isEmpty {
                     Text("No past draws for this game yet.").foregroundStyle(.secondary)
                 }
-                ForEach(history) { draw in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("\(draw.drawDate) \(draw.timeLabel) PHT" + (draw.isPreliminary ? " (preliminary)" : ""))
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        BallRow(numbers: draw.numbers, size: 32)
+                if !history.isEmpty {
+                    GroupedCard {
+                        ForEach(Array(history.enumerated()), id: \.element.id) { index, draw in
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text("\(draw.drawDate) · \(draw.timeLabel) PHT")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                    if draw.isPreliminary {
+                                        StatusPill(text: "Preliminary", foreground: .orange, background: Color.orange.opacity(0.14))
+                                    }
+                                }
+                                BallRow(numbers: draw.numbers, size: 30)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                            if index < history.count - 1 {
+                                Divider().padding(.leading, 16)
+                            }
+                        }
                     }
-                    .card()
                 }
                 DisclaimerFooter()
             }

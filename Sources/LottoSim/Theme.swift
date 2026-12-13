@@ -46,7 +46,22 @@ struct NumberBall: View {
             .minimumScaleFactor(0.7)
             .foregroundStyle(foreground)
             .frame(width: size * scale, height: size * scale)
-            .background(Circle().fill(fill))
+            .background {
+                Circle()
+                    .fill(fill)
+                    .overlay {
+                        if style == .pick || style == .official || style == .matched {
+                            Circle()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [.white.opacity(0.24), .clear, .black.opacity(0.10)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                        }
+                    }
+            }
             .overlay(Circle().strokeBorder(stroke, style: StrokeStyle(lineWidth: 1.5, dash: style == .empty ? [3, 3] : [])))
             .accessibilityLabel(text.isEmpty ? "Empty" : text)
     }
@@ -77,13 +92,49 @@ struct NumberBall: View {
     }
 }
 
-/// A rounded, grouped-background card.
+/// A rounded, grouped-background card with a crisp hairline border.
 struct CardModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
+            )
+    }
+}
+
+/// Shared grouped card container for stacked rows separated by dividers.
+struct GroupedCard<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
+            )
+    }
+}
+
+/// Compact pill badge for status, schedule slots, or metadata.
+struct StatusPill: View {
+    let text: String
+    var foreground: Color = Brand.accent
+    var background: Color = Brand.accent.opacity(0.12)
+
+    var body: some View {
+        Text(text)
+            .font(.caption.weight(.semibold))
+            .monospacedDigit()
+            .lineLimit(1)
+            .foregroundStyle(foreground)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(background, in: Capsule())
     }
 }
 
