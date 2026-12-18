@@ -16,7 +16,13 @@ struct LuckyPickView: View {
     @Environment(AppModel.self) private var model
     @State private var game = Game.all[0]
     @State private var pick = Game.all[0].luckyPick()
+    @State private var lockedValues: Set<String> = []
+    @State private var lockedSlots: Set<Int> = []
+    @State private var saveForNextDraw = false
     @State private var saved = false
+    @State private var copied = false
+
+    private var hasLocks: Bool { game.ordered ? !lockedSlots.isEmpty : !lockedValues.isEmpty }
 
     var body: some View {
         NavigationStack {
@@ -40,16 +46,99 @@ struct LuckyPickView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    BallRow(numbers: pick, style: .pick, size: 44)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 8) {
+                        ForEach(Array(pick.enumerated()), id: \.offset) { index, value in
+                            let isLocked = game.ordered ? lockedSlots.contains(index) : lockedValues.contains(value)
+                            Button {
+                                toggleLock(index: index, value: value)
+                            } label: {
+                                NumberBall(value, style: .pick, size: 42)
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(isLocked ? Brand.accent : .clear, lineWidth: 2.5)
+                                    )
+                                    .overlay(alignment: .topTrailing) {
+                                        if isLocked {
+                                            Image(systemName: "lock.fill")
+                                                .font(.system(size: 10, weight: .bold))
+                                                .foregroundStyle(.white)
+                                                .padding(3)
+                                                .background(Brand.accent, in: Circle())
+                                                .offset(x: 3, y: -3)
+                                        }
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(value), \(isLocked ? "locked" : "unlocked")")
+                            .accessibilityHint("Double tap to \(isLocked ? "unlock" : "lock") this number")
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    HStack {
+                        Text(hasLocks ? "Locked numbers stay fixed on regenerate." : "Tap any ball to lock it.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        if hasLocks {
+                            Button("Clear locks") {
+                                lockedValues.removeAll()
+                                lockedSlots.removeAll()
+                            }
+                            .font(.caption.weight(.semibold))
+                        }
+                    }
+
+                    Divider()
+
+                    HStack(spacing: 16) {
+                        let shareText = game.formatPickText(pick)
+                        Button {
+                            UIPasteboard.general.string = shareText
+                            copied = true
+                            Task {
+                                try? await Task.sleep(for: .seconds(1.5))
+                                copied = false
+                            }
+                        } label: {
+                            Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                                .font(.caption.weight(.medium))
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(copied ? Brand.win : .secondary)
+
+                        ShareLink(item: shareText) {
+                            Label("Share", systemImage: "square.and.arrow.up")
+                                .font(.caption.weight(.medium))
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.secondary)
+
+                        Spacer()
+                    }
                 }
                 .card()
+
+                Toggle(isOn: $saveForNextDraw) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Track for next draw")
+                            .font(.subheadline.weight(.medium))
+                        if let next = model.schedule.nextDraw(for: game, after: .now) {
+                            Text(next.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()
+                                .locale(Locale(identifier: "en_PH"))) + " PHT")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .card()
+
                 // Side by side when they fit, stacked at large text sizes.
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 12) { pickButtons }
                     VStack(alignment: .leading, spacing: 10) { pickButtons }
                 }
-                if saved { NoticeView(text: "Saved to this phone.", tone: .success) }
+                if saved { NoticeView(text: saveForNextDraw ? "Saved for the next draw." : "Saved to this phone.", tone: .success) }
                 NavigationLink {
                     SimulatorView()
                 } label: {
@@ -77,14 +166,49 @@ struct LuckyPickView: View {
             }
             .sensoryFeedback(.impact(weight: .light), trigger: pick)
             .sensoryFeedback(.success, trigger: saved)
-            .onChange(of: game) { _, new in pick = new.luckyPick(); saved = false }
+            .onChange(of: game) { _, new in
+                lockedValues.removeAll()
+                lockedSlots.removeAll()
+                pick = new.luckyPick()
+                saved = false
+            }
         }
+    }
+
+    private func toggleLock(index: Int, value: String) {
+        if game.ordered {
+            if lockedSlots.contains(index) {
+                lockedSlots.remove(index)
+            } else if lockedSlots.count < game.count - 1 {
+                lockedSlots.insert(index)
+            }
+        } else {
+            if lockedValues.contains(value) {
+                lockedValues.remove(value)
+            } else if lockedValues.count < game.count - 1 {
+                lockedValues.insert(value)
+            }
+        }
+    }
+
+    private func regenerate() {
+        var lockedMap: [Int: String] = [:]
+        if game.ordered {
+            for idx in lockedSlots where idx < pick.count {
+                lockedMap[idx] = pick[idx]
+            }
+        } else {
+            for (idx, val) in pick.enumerated() where lockedValues.contains(val) {
+                lockedMap[idx] = val
+            }
+        }
+        pick = lockedMap.isEmpty ? game.luckyPick() : game.luckyPick(locked: lockedMap)
+        saved = false
     }
 
     @ViewBuilder private var pickButtons: some View {
         Button {
-            pick = game.luckyPick()
-            saved = false
+            regenerate()
         } label: {
             Label("Generate again", systemImage: "sparkles")
                 .frame(maxWidth: .infinity)
@@ -93,7 +217,14 @@ struct LuckyPickView: View {
         .controlSize(.large)
 
         Button {
-            model.savePick(game: game, numbers: pick)
+            if saveForNextDraw, let next = model.schedule.nextDraw(for: game, after: .now) {
+                let day = model.schedule.dayString(next)
+                let hour = model.schedule.calendar.component(.hour, from: next)
+                let time = game.hours.count > 1 ? DrawSchedule.timeString(hour: hour) : nil
+                model.savePick(game: game, numbers: pick, drawDate: day, drawTime: time)
+            } else {
+                model.savePick(game: game, numbers: pick)
+            }
             saved = true
         } label: {
             Label(saved ? "Saved" : "Save", systemImage: saved ? "checkmark" : "bookmark")
@@ -129,13 +260,49 @@ struct SavedView: View {
                 } footer: {
                     Text("Alerts when a draw on your dated tickets is done and when its result is in. iOS decides when the app can check in the background, so a result alert can come late; opening the app always checks.")
                 }
-                // Grouped by game, in the app's game order.
-                ForEach(Game.all) { game in
+                // Grouped by game (favorites first), with multi-line tickets combined.
+                ForEach(model.ordered(Game.all)) { game in
                     let picks = model.savedPicks.filter { $0.game == game.code }
                     if !picks.isEmpty {
+                        let groups = SavedPick.groupedByTicket(picks)
                         Section("\(game.name) · \(picks.count)") {
-                            ForEach(picks) { SavedPickRow(pick: $0, game: game) }
-                                .onDelete { offsets in model.delete(Set(offsets.map { picks[$0].id })) }
+                            ForEach(groups) { group in
+                                if group.picks.count > 1 {
+                                    VStack(alignment: .leading, spacing: 10) {
+                                        HStack {
+                                            Label("\(group.picks.count)-line ticket", systemImage: "ticket")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(Brand.accent)
+                                            if let day = group.drawDate {
+                                                Text("· \(day)")
+                                                    .font(.caption)
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                            Spacer()
+                                            if group.source == "scan" || group.source == "manual" {
+                                                StatusPill(
+                                                    text: group.source == "scan" ? "Scanned" : "Typed",
+                                                    foreground: .secondary,
+                                                    background: Color(.tertiarySystemFill)
+                                                )
+                                            }
+                                        }
+                                        ForEach(Array(group.picks.enumerated()), id: \.element.id) { idx, pick in
+                                            SavedPickRow(pick: pick, game: game, showSource: false)
+                                            if idx < group.picks.count - 1 {
+                                                Divider()
+                                            }
+                                        }
+                                    }
+                                    .padding(.vertical, 4)
+                                } else if let single = group.picks.first {
+                                    SavedPickRow(pick: single, game: game)
+                                }
+                            }
+                            .onDelete { offsets in
+                                let ids = Set(offsets.flatMap { groups[$0].picks.map(\.id) })
+                                model.delete(ids)
+                            }
                         }
                     }
                 }
@@ -166,6 +333,7 @@ struct SavedPickRow: View {
     @Environment(AppModel.self) private var model
     let pick: SavedPick
     let game: Game
+    var showSource = true
 
     private static let when = Date.FormatStyle(date: .abbreviated, time: .shortened,
                                                locale: Locale(identifier: "en_PH"), timeZone: DrawSchedule.manila)
@@ -199,7 +367,7 @@ struct SavedPickRow: View {
                 BallRow(numbers: pick.numbers, style: .pick, size: 32)
                 Text("No result loaded for this game yet.").font(.caption).foregroundStyle(.secondary)
             }
-            if pick.source == "scan" || pick.source == "manual" {
+            if showSource && (pick.source == "scan" || pick.source == "manual") {
                 Text(pick.source == "scan" ? "From a scanned ticket" : "Typed in")
                     .font(.caption2).foregroundStyle(.secondary)
             }

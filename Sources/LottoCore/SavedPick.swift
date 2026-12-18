@@ -62,3 +62,49 @@ public enum PickStatus: Equatable, Sendable {
     /// No date on the pick and no result loaded for its game.
     case noResult
 }
+
+/// One or more lines that belong together (e.g. a multi-line scanned or typed ticket).
+public struct TicketGroup: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let ticketID: UUID?
+    public let game: String
+    public let drawDate: String?
+    public let drawTime: String?
+    public let source: String?
+    public let picks: [SavedPick]
+}
+
+public extension SavedPick {
+    /// Combines picks sharing a non-nil `ticket` UUID while preserving first-seen order.
+    static func groupedByTicket(_ picks: [SavedPick]) -> [TicketGroup] {
+        var groups: [TicketGroup] = []
+        var ticketIndex: [UUID: Int] = [:]
+        for pick in picks {
+            if let tid = pick.ticket, let idx = ticketIndex[tid] {
+                let existing = groups[idx]
+                groups[idx] = TicketGroup(
+                    id: existing.id,
+                    ticketID: tid,
+                    game: existing.game,
+                    drawDate: existing.drawDate,
+                    drawTime: existing.drawTime,
+                    source: existing.source,
+                    picks: existing.picks + [pick]
+                )
+            } else {
+                let group = TicketGroup(
+                    id: pick.ticket?.uuidString ?? pick.id.uuidString,
+                    ticketID: pick.ticket,
+                    game: pick.game,
+                    drawDate: pick.drawDate,
+                    drawTime: pick.drawTime,
+                    source: pick.source,
+                    picks: [pick]
+                )
+                if let tid = pick.ticket { ticketIndex[tid] = groups.count }
+                groups.append(group)
+            }
+        }
+        return groups
+    }
+}

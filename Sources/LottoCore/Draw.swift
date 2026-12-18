@@ -39,6 +39,19 @@ public struct Draw: Codable, Equatable, Identifiable, Sendable {
 
     /// Whole pesos, nil when the feed did not publish a jackpot.
     public var jackpotPesos: Int64? { jackpot.map { Int64($0.rounded()) } }
+
+    /// Clean multi-line text for Copy / ShareLink.
+    public var shareText: String {
+        var lines = [
+            "\(name) (\(drawDate) · \(timeLabel) PHT)" + (isPreliminary ? " [Preliminary]" : ""),
+            numbers.joined(separator: "-"),
+        ]
+        var meta: [String] = []
+        if let jackpotPesos { meta.append("Jackpot: \(PesoText.whole(jackpotPesos))") }
+        if let winners { meta.append(winners == 1 ? "1 winner" : "\(winners) winners") }
+        if !meta.isEmpty { lines.append(meta.joined(separator: " · ")) }
+        return lines.joined(separator: "\n")
+    }
 }
 
 public enum APIError: LocalizedError, Equatable, Sendable {

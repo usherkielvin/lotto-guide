@@ -1,5 +1,17 @@
 # Changelog
 
+## Game Detail, Settings, Favorites, Lockable Picks & Visual Ball Picker — 2026-12-18
+
+### Added
+- **Game Detail screen (`GuideViews.swift`):** Tapping any game in **Home**, **Draws**, or **Results** opens `GameDetailView` with a favorite star toggle, live next-draw countdown, latest result card, quick Lucky Pick generator, and 30-draw history.
+- **Settings & Appearance (`SettingsView.swift`):** Accessible from the Home toolbar; adds System / Light / Dark theme picker (`@AppStorage("appearance")`), favorite game pinning, notification toggle, and JSON backup export (`ShareLink` + Copy).
+- **Favorite games (`AppModel.swift`):** Starred games persist locally and pin to the top of Home, Draws, Results, and Saved.
+- **Copy & Share (`Draw.swift`, `Game.swift`, `GuideViews.swift`, `PickViews.swift`):** One-tap Copy and native `ShareLink` on every `DrawResultCard` and `LuckyPickView`.
+- **Lucky Pick upgrades (`Game.swift`, `PickViews.swift`):** Tap any ball to lock/unlock favorite numbers across regenerations (`Game.luckyPick(locked:)`), plus a **Track for next draw** toggle to attach the upcoming draw date/time for result alerts.
+- **Grouped multi-line tickets (`SavedPick.swift`, `PickViews.swift`):** Scanned or typed tickets sharing a `ticket: UUID` now group cleanly together in **Saved** with swipe-to-delete for the whole ticket.
+- **Interactive Ball Picker (`TicketViews.swift`):** Added `BallPickerSheet` so users can tap a visual number grid (pool or ordered digit games) when reviewing or entering ticket lines.
+- **Tests (`CoreTests.swift`):** Added unit tests for locked Lucky Picks, `Draw.shareText`, and `SavedPick.groupedByTicket` (34/34 tests passing).
+
 ## UI Polish, Today-first Home & Showcase README — 2026-12-13
 
 ### Changed

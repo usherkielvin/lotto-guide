@@ -20,12 +20,12 @@
 
 ## Highlights
 
-- **Today-first Home screen** — Shows today's Philippine Time (PHT) date, a live countdown hero card for the next draw slot, a grouped list of every game drawing today with status pills and jackpots, and compact latest results.
-- **Near-live results & history** — Fetches all 9 PCSO games in parallel from a read-only Supabase feed, caches the last good snapshot for offline viewing, and flags early unconfirmed digit draws as **Preliminary**.
-- **On-device ticket scanner** — Scan printed tickets with the live camera (`VisionKit`) or a photo/screenshot (`PhotosUI` + `Vision`). All OCR runs locally on the iPhone; photos are never saved or uploaded.
-- **Automatic ticket checking & alerts** — Saved picks and dated tickets automatically highlight matching balls in green when results publish, with optional local notifications (`UserNotifications`) and `BGAppRefreshTask` background checks.
-- **Lucky Pick & Draw Simulator** — Cryptographically random number generator (`SystemRandomNumberGenerator`) with haptic feedback and a local practice simulator.
-- **Privacy-first, zero bloat** — No accounts, no money, no ads, no analytics, and **zero third-party Swift packages**.
+- **Today-first Home & Game Detail hubs** — Shows today's Philippine Time (PHT) date, a live countdown hero card, every game drawing today with status pills and jackpots, favorite game pinning, and tappable per-game detail screens with 30-draw history.
+- **Near-live results & sharing** — Fetches all 9 PCSO games in parallel from a read-only Supabase feed, caches the last good snapshot for offline viewing, flags early unconfirmed digit draws as **Preliminary**, and supports one-tap **Copy** and native **ShareLink**.
+- **On-device ticket scanner & visual Ball Picker** — Scan printed tickets with the live camera (`VisionKit`), pick a photo/screenshot (`PhotosUI` + `Vision`), or tap numbers in an interactive ball grid (`BallPickerSheet`). All OCR runs locally on the iPhone; photos are never saved or uploaded.
+- **Automatic ticket checking & grouped tickets** — Saved picks and multi-line tickets group together automatically, highlight matching balls in green when results publish, and support optional local notifications (`UserNotifications`), `BGAppRefreshTask` checks, and JSON backup export.
+- **Lucky Pick with number locking & Draw Simulator** — Cryptographically random number generator (`SystemRandomNumberGenerator`) where you can tap balls to lock favorite numbers, save directly for the next draw, copy/share picks, and practice in the local Draw Simulator.
+- **Theme settings & zero bloat** — System/Light/Dark appearance switcher, favorite game pinning, no accounts, no money, no ads, no analytics, and **zero third-party Swift packages**.
 
 ---
 
@@ -73,11 +73,12 @@ Package.swift
 ├── Sources/LottoSim/        # Native SwiftUI iOS app
 │   ├── LottoSimApp.swift    # Entry point, 5-tab navigation, BGAppRefreshTask hook
 │   ├── AppModel.swift       # @Observable @MainActor state, parallel refresh, alerts
-│   ├── GuideViews.swift     # Home, Draws, Results, About screens
-│   ├── PickViews.swift      # Lucky Pick, Saved picks, Draw Simulator
-│   ├── TicketViews.swift    # VisionKit camera scan, Vision OCR, ticket review form
+│   ├── GuideViews.swift     # Home, Draws, Results, GameDetailView, About screens
+│   ├── SettingsView.swift   # Theme appearance, favorite games, alerts, JSON backup export
+│   ├── PickViews.swift      # Lockable Lucky Pick, grouped Saved tickets, Draw Simulator
+│   ├── TicketViews.swift    # VisionKit camera scan, Vision OCR, review form & BallPickerSheet
 │   └── Theme.swift          # Accessible brand palette, tactile balls, grouped cards
-├── Tests/LottoCoreTests/    # 32 Swift Testing tests covering rules, schedules, OCR & API
+├── Tests/LottoCoreTests/    # 34 Swift Testing tests covering rules, schedules, OCR & API
 └── scripts/                 # WSL build, test, and device install helpers
 ```
 

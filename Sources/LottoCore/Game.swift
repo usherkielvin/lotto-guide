@@ -57,6 +57,39 @@ public struct Game: Equatable, Hashable, Identifiable, Sendable {
         return luckyPick(using: &generator)
     }
 
+    /// Random valid numbers while preserving locked positions (ordered games) or locked values (pool games).
+    public func luckyPick<G: RandomNumberGenerator>(locked: [Int: String], using generator: inout G) -> [String] {
+        let text = format
+        if ordered {
+            return (0..<count).map { idx in
+                if let raw = locked[idx], let val = Int(raw), (min...max).contains(val) {
+                    return text(val)
+                }
+                return text(Int.random(in: min...max, using: &generator))
+            }
+        }
+        var kept: [Int] = []
+        for idx in locked.keys.sorted() {
+            if let raw = locked[idx], let val = Int(raw), (min...max).contains(val), !kept.contains(val), kept.count < count {
+                kept.append(val)
+            }
+        }
+        let needed = Swift.max(0, count - kept.count)
+        let pool = (min...max).filter { !kept.contains($0) }
+        let extra = Array(pool.shuffled(using: &generator).prefix(needed))
+        return (kept + extra).sorted().map(text)
+    }
+
+    public func luckyPick(locked: [Int: String]) -> [String] {
+        var generator = SystemRandomNumberGenerator()
+        return luckyPick(locked: locked, using: &generator)
+    }
+
+    /// Shareable single-line summary for copying or sending a pick.
+    public func formatPickText(_ numbers: [String]) -> String {
+        "\(name): \(numbers.joined(separator: "-"))"
+    }
+
     /// A number as the feed writes it for this game: "04" for 6/55 and 2D, "4" for digit games.
     public func format(_ n: Int) -> String {
         let s = String(n)

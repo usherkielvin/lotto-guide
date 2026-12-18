@@ -25,6 +25,7 @@ final class AppModel {
     private static let ticketDrawsKey = "ticketDraws.v1"
     private static let notifiedKey = "notified.v1"
     private static let alertsKey = "alerts.v1"
+    private static let favoritesKey = "favorites.v1"
 
     private(set) var latest: [Draw] = []
     /// Results for dated tickets whose draw is no longer the newest one of its game.
@@ -35,6 +36,7 @@ final class AppModel {
     private(set) var savedPicks: [SavedPick] = []
     private(set) var simRuns: [SimRun] = []
     private(set) var alertsOn: Bool
+    private(set) var favoriteGames: Set<String> = []
     /// Draw ids (plus source status) already announced, so each result alerts once.
     private var notified: Set<String>
 
@@ -56,7 +58,31 @@ final class AppModel {
         simRuns = Self.load(Self.simKey)
         ticketDraws = Self.load(Self.ticketDrawsKey)
         notified = Set(Self.load(Self.notifiedKey) as [String])
+        favoriteGames = Set(Self.load(Self.favoritesKey) as [String])
         alertsOn = defaults.bool(forKey: Self.alertsKey)
+    }
+
+    // MARK: - Favorites
+
+    func isFavorite(_ game: Game) -> Bool {
+        favoriteGames.contains(game.code)
+    }
+
+    func toggleFavorite(_ game: Game) {
+        if favoriteGames.contains(game.code) {
+            favoriteGames.remove(game.code)
+        } else {
+            favoriteGames.insert(game.code)
+        }
+        Self.store(Array(favoriteGames).sorted(), Self.favoritesKey)
+    }
+
+    func ordered(_ games: [Game]) -> [Game] {
+        games.filter { favoriteGames.contains($0.code) } + games.filter { !favoriteGames.contains($0.code) }
+    }
+
+    func orderedDraws(_ draws: [Draw]) -> [Draw] {
+        draws.filter { favoriteGames.contains($0.game) } + draws.filter { !favoriteGames.contains($0.game) }
     }
 
     // MARK: - Results
@@ -152,9 +178,29 @@ final class AppModel {
 
     // MARK: - Saved picks and tickets (on this phone only)
 
-    func savePick(game: Game, numbers: [String]) {
-        savedPicks.insert(SavedPick(game: game.code, numbers: numbers, source: "lucky"), at: 0)
+    func savePick(game: Game, numbers: [String], drawDate: String? = nil, drawTime: String? = nil) {
+        savedPicks.insert(
+            SavedPick(game: game.code, numbers: numbers, drawDate: drawDate, drawTime: drawTime, source: "lucky"),
+            at: 0
+        )
         Self.store(savedPicks, Self.picksKey)
+        if drawDate != nil {
+            Task {
+                await refreshTicketDraws()
+                await syncAlerts()
+            }
+        }
+    }
+
+    /// Pretty-printed JSON export of all saved picks for local backup or sharing.
+    func exportSavedPicksJSON() -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(savedPicks), let text = String(data: data, encoding: .utf8) else {
+            return "[]"
+        }
+        return text
     }
 
     /// Lines from one scanned or typed ticket, all for the same draw.

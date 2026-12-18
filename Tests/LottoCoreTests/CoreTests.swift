@@ -40,6 +40,24 @@ import Testing
                                               result: ["04", "11", "20", "31", "40", "55"]) == 3)
         #expect(Game.named("swertres")!.matchCount(pick: ["7", "9", "5"], result: ["7", "5", "9"]) == 1)
     }
+
+    @Test func lockedLuckyPickPreservesLockedNumbers() {
+        let poolGame = Game.named("6-58")!
+        for _ in 0..<50 {
+            let pick = poolGame.luckyPick(locked: [0: "07", 2: "42"])
+            #expect(poolGame.isValid(pick))
+            #expect(pick.contains("07") && pick.contains("42"))
+        }
+
+        let digitGame = Game.named("swertres")!
+        for _ in 0..<50 {
+            let pick = digitGame.luckyPick(locked: [1: "0"])
+            #expect(digitGame.isValid(pick))
+            #expect(pick[1] == "0")
+        }
+
+        #expect(poolGame.formatPickText(["01", "02", "03", "04", "05", "06"]) == "Ultra Lotto 6/58: 01-02-03-04-05-06")
+    }
 }
 
 @Suite struct ScheduleTests {
@@ -113,6 +131,21 @@ import Testing
         #expect(draws[0].timeLabel == "9:00 PM" && !draws[0].isPreliminary)
         #expect(draws[1].numbers == ["0", "2", "8"] && draws[1].isPreliminary && draws[1].jackpotPesos == nil)
         #expect(draws[1].timeLabel == "5:00 PM" && draws[1].name == "3D Lotto")
+        #expect(draws[0].shareText.contains("Grand Lotto 6/55 (2026-11-14 · 9:00 PM PHT)"))
+        #expect(draws[0].shareText.contains("30-28-41-44-04-31"))
+        #expect(draws[0].shareText.contains("₱365,508,104"))
+        #expect(draws[1].shareText.contains("[Preliminary]"))
+    }
+
+    @Test func ticketGroupingCombinesSharedTicketIDs() {
+        let tid = UUID()
+        let a = SavedPick(game: "6-55", numbers: ["01", "02", "03", "04", "05", "06"], drawDate: "2026-11-16", ticket: tid, source: "scan")
+        let b = SavedPick(game: "6-55", numbers: ["11", "12", "13", "14", "15", "16"], drawDate: "2026-11-16", ticket: tid, source: "scan")
+        let solo = SavedPick(game: "6-55", numbers: ["21", "22", "23", "24", "25", "26"], source: "lucky")
+        let groups = SavedPick.groupedByTicket([a, solo, b])
+        #expect(groups.count == 2)
+        #expect(groups[0].ticketID == tid && groups[0].picks.count == 2)
+        #expect(groups[1].ticketID == nil && groups[1].picks.count == 1)
     }
 
     @Test func rejectsErrorsAndGarbage() {

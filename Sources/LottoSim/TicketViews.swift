@@ -133,6 +133,7 @@ struct AddTicketView: View {
 struct TicketReviewView: View {
     @Environment(AppModel.self) private var model
     @State var draft: TicketDraft
+    @State private var pickingLineID: UUID?
     let done: () -> Void
 
     private var game: Game { Game.named(draft.game) ?? Game.all[0] }
@@ -173,6 +174,14 @@ struct TicketReviewView: View {
                                 .foregroundStyle(numbers == nil ? Brand.loss : Brand.win)
                                 .accessibilityLabel(numbers == nil ? "Not valid for \(game.name)" : "Valid")
                         }
+                        Button {
+                            pickingLineID = line.id
+                        } label: {
+                            Image(systemName: "circle.grid.3x3.fill")
+                                .foregroundStyle(Brand.accent)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Pick numbers visually")
                     }
                 }
                 .onDelete { draft.lines.remove(atOffsets: $0) }
@@ -200,6 +209,19 @@ struct TicketReviewView: View {
         .navigationTitle(draft.source == "scan" ? "Check ticket" : "Enter ticket")
         .onChange(of: draft.game) { _, _ in
             if !game.hours.contains(draft.hour) { draft.hour = game.hours.max()! }
+        }
+        .sheet(isPresented: Binding(
+            get: { pickingLineID != nil },
+            set: { if !$0 { pickingLineID = nil } }
+        )) {
+            if let lineID = pickingLineID,
+               let index = draft.lines.firstIndex(where: { $0.id == lineID }) {
+                let existing = TicketParser.numbers(in: draft.lines[index].text, game: game) ?? []
+                BallPickerSheet(game: game, initial: existing) { chosen in
+                    draft.lines[index].text = chosen.joined(separator: " ")
+                    pickingLineID = nil
+                }
+            }
         }
     }
 
@@ -305,6 +327,136 @@ struct CameraScanView: View {
                 }
                 .padding()
             }
+    }
+}
+
+/// Visual tap-to-pick number grid for entering a ticket line without typing typos.
+struct BallPickerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let game: Game
+    let onDone: ([String]) -> Void
+
+    @State private var poolSelection: Set<Int>
+    @State private var orderedSelection: [Int]
+
+    init(game: Game, initial: [String], onDone: @escaping ([String]) -> Void) {
+        self.game = game
+        self.onDone = onDone
+        let parsed = initial.compactMap { Int($0) }.filter { (game.min...game.max).contains($0) }
+        _poolSelection = State(initialValue: Set(parsed.prefix(game.count)))
+        _orderedSelection = State(initialValue: Array(parsed.prefix(game.count)))
+    }
+
+    private var selectedFormatted: [String] {
+        if game.ordered {
+            return orderedSelection.map(game.format)
+        }
+        return poolSelection.sorted().map(game.format)
+    }
+
+    private var isComplete: Bool {
+        game.ordered ? orderedSelection.count == game.count : poolSelection.count == game.count
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text(game.name).font(.headline)
+                            Spacer()
+                            StatusPill(
+                                text: "\(selectedFormatted.count) of \(game.count)",
+                                foreground: isComplete ? Brand.win : Brand.accent,
+                                background: (isComplete ? Brand.win : Brand.accent).opacity(0.12)
+                            )
+                        }
+                        HStack(spacing: 8) {
+                            ForEach(0..<game.count, id: \.self) { idx in
+                                let value = idx < selectedFormatted.count ? selectedFormatted[idx] : nil
+                                NumberBall(value, style: .pick, size: 40)
+                            }
+                        }
+                    }
+                    .card()
+
+                    let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: game.max <= 9 ? 5 : 6)
+                    LazyVGrid(columns: columns, spacing: 10) {
+                        ForEach(game.min...game.max, id: \.self) { number in
+                            let selected = !game.ordered && poolSelection.contains(number)
+                            Button {
+                                tap(number)
+                            } label: {
+                                Text(game.format(number))
+                                    .font(.body.weight(.semibold))
+                                    .monospacedDigit()
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 44)
+                                    .foregroundStyle(selected ? .black : .primary)
+                                    .background(
+                                        selected ? Brand.gold : Color(.secondarySystemGroupedBackground),
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .strokeBorder(selected ? Brand.accent : Color.primary.opacity(0.08), lineWidth: selected ? 1.5 : 0.5)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    HStack(spacing: 12) {
+                        if game.ordered {
+                            Button {
+                                if !orderedSelection.isEmpty { orderedSelection.removeLast() }
+                            } label: {
+                                Label("Backspace", systemImage: "delete.left")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(orderedSelection.isEmpty)
+                        }
+                        Button(role: .destructive) {
+                            poolSelection.removeAll()
+                            orderedSelection.removeAll()
+                        } label: {
+                            Label("Clear", systemImage: "xmark.circle")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(selectedFormatted.isEmpty)
+                    }
+                }
+                .padding(20)
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Pick numbers")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { onDone(selectedFormatted) }
+                        .disabled(!isComplete)
+                }
+            }
+        }
+    }
+
+    private func tap(_ number: Int) {
+        if game.ordered {
+            guard orderedSelection.count < game.count else { return }
+            orderedSelection.append(number)
+        } else {
+            if poolSelection.contains(number) {
+                poolSelection.remove(number)
+            } else if poolSelection.count < game.count {
+                poolSelection.insert(number)
+            }
+        }
     }
 }
 
